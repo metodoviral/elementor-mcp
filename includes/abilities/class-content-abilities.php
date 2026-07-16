@@ -277,11 +277,21 @@ class EMCP_Tools_Content_Abilities {
 	/**
 	 * Validate a meta map against the protected-meta guard.
 	 *
+	 * `_wp_page_template` is allowed by default: the page template is a
+	 * legitimate page attribute (core's own REST API exposes it as the
+	 * top-level `template` field) and assigning a "Template Name:" template —
+	 * or Elementor's `elementor_header_footer`/`elementor_canvas` — to a page
+	 * is a routine content operation, not protected builder data. WordPress
+	 * validates the value at render time (an unknown template just falls back
+	 * to the default), so allowing the key is safe. Everything else with the
+	 * `_` prefix (e.g. `_elementor_data`, `_edit_lock`) stays refused unless
+	 * explicitly allowed via the filter.
+	 *
 	 * @param array $meta
 	 * @return true|\WP_Error
 	 */
 	private function reject_protected_meta( array $meta ) {
-		$allowed = (array) apply_filters( 'emcp_tools_content_allowed_protected_meta', array() );
+		$allowed = (array) apply_filters( 'emcp_tools_content_allowed_protected_meta', array( '_wp_page_template' ) );
 		foreach ( array_keys( $meta ) as $key ) {
 			$key = (string) $key;
 			if ( in_array( $key, $allowed, true ) ) {

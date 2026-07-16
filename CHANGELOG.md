@@ -2,6 +2,11 @@
 
 All notable changes to MCP Tools for Elementor are documented in this file.
 
+## [3.0.1]
+
+### Fixed
+- **Content tools now accept the `_wp_page_template` custom field.** `create-post`/`update-post` refused every `_`-prefixed meta key, including the page template — blocking the routine "assign a page template" operation (e.g. a theme's `Template Name:` file, or Elementor's `elementor_header_footer`/`elementor_canvas`). The page template is a legitimate page attribute (core's REST API exposes it as the top-level `template` field) and WordPress validates the value at render time, so `_wp_page_template` is now allowed by default in the protected-meta guard. All other protected keys (e.g. `_elementor_data`, `_edit_lock`) remain refused; the `emcp_tools_content_allowed_protected_meta` filter still extends the allowlist.
+
 ## [3.0.0]
 
 > The first major release of the rebranded **EMCP Tools** — the toolset's step beyond Elementor into general WordPress management, alongside a leaner, catalog-backed widget surface. This single 3.0.0 release bundles the MCP namespace rename, the widget consolidation, the WordPress **Content** tools (domain 1), the WordPress **Settings** tools (domain 2), the WordPress **Plugins & Themes** tools (domain 3), the WordPress **Media Library** tools (domain 4), the WordPress **Users** tools (domain 5), and — alongside the Performance Analyzer — a new **Security & Malware Scanner**. (Previous release: 2.2.0.)

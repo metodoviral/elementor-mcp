@@ -91,6 +91,17 @@ class ContentToolsTest extends Ability_Test_Case {
 	}
 
 	/** @test */
+	public function test_create_post_allows_page_template_meta(): void {
+		// `_wp_page_template` is a legitimate page attribute (core REST exposes
+		// it as `template`) — allowed by default, unlike other `_`-prefixed keys.
+		$out = $this->ability->execute_create_post( array(
+			'post_type' => 'page', 'title' => 'x',
+			'meta' => array( '_wp_page_template' => 'elementor_header_footer' ),
+		) );
+		$this->assertNotWPError( $out );
+	}
+
+	/** @test */
 	public function test_create_post_applies_terms_and_meta(): void {
 		$out = $this->ability->execute_create_post( array(
 			'post_type' => 'post', 'title' => 'x',
