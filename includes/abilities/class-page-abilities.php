@@ -410,6 +410,10 @@ class EMCP_Tools_Page_Abilities {
 							'type'        => 'integer',
 							'description' => __( 'Insert position. -1 = append.', 'emcp-tools' ),
 						),
+						'page_template' => array(
+							'type'        => 'string',
+							'description' => __( 'Optional _wp_page_template to set on the page (e.g. elementor_header_footer, elementor_canvas).', 'emcp-tools' ),
+						),
 					),
 					'required'   => array( 'post_id', 'template_json' ),
 				),
@@ -466,6 +470,13 @@ class EMCP_Tools_Page_Abilities {
 
 		if ( is_wp_error( $result ) ) {
 			return $result;
+		}
+
+		// Optional page template (e.g. elementor_header_footer for a full-width
+		// Elementor page) — mirrors what create-page already supports.
+		$page_template = sanitize_text_field( $input['page_template'] ?? '' );
+		if ( '' !== $page_template && 'default' !== $page_template ) {
+			update_post_meta( $post_id, '_wp_page_template', $page_template );
 		}
 
 		return array(

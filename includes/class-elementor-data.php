@@ -233,13 +233,6 @@ class EMCP_Tools_Data {
 
 			update_post_meta( $post_id, '_elementor_data', wp_slash( $json ) );
 
-			// Ensure Elementor meta flags are set.
-			update_post_meta( $post_id, '_elementor_edit_mode', 'builder' );
-
-			if ( defined( 'ELEMENTOR_VERSION' ) ) {
-				update_post_meta( $post_id, '_elementor_version', ELEMENTOR_VERSION );
-			}
-
 			// Invalidate Elementor CSS cache so it regenerates on next page view.
 			delete_post_meta( $post_id, '_elementor_css' );
 
@@ -248,6 +241,18 @@ class EMCP_Tools_Data {
 			if ( file_exists( $css_path ) ) {
 				wp_delete_file( $css_path );
 			}
+		}
+
+		// Ensure Elementor meta flags on EVERY successful write path — not just
+		// the fallback. Elementor normally writes `_elementor_edit_mode` when the
+		// document is created in the editor; a Document::save() onto a classic
+		// page persists the elements but leaves the flag missing, so
+		// is_built_with_elementor() stays false, no CSS is generated and the page
+		// renders broken (observed live after apply-template). Idempotent + cheap.
+		update_post_meta( $post_id, '_elementor_edit_mode', 'builder' );
+
+		if ( defined( 'ELEMENTOR_VERSION' ) ) {
+			update_post_meta( $post_id, '_elementor_version', ELEMENTOR_VERSION );
 		}
 
 		return true;

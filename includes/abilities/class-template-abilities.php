@@ -240,28 +240,37 @@ class EMCP_Tools_Template_Abilities {
 			'emcp-tools/apply-template',
 			array(
 				'label'               => __( 'Apply Template', 'emcp-tools' ),
-				'description'         => __( 'Applies a saved Elementor template to a page at a given position, inserting its elements with fresh IDs.', 'emcp-tools' ),
+				'description'         => __( 'Applies a saved Elementor template to a page. Default mode "replace" makes the template BECOME the page content (idempotent — a retry never duplicates sections) and marks the page as an Elementor page; use mode "append" to insert at a position keeping existing content.', 'emcp-tools' ),
 				'category'            => 'emcp-tools',
 				'execute_callback'    => array( $this, 'execute_apply_template' ),
 				'permission_callback' => array( $this, 'check_edit_permission' ),
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'post_id'     => array(
+						'post_id'       => array(
 							'type'        => 'integer',
 							'description' => __( 'The target post/page ID.', 'emcp-tools' ),
 						),
-						'template_id' => array(
+						'template_id'   => array(
 							'type'        => 'integer',
 							'description' => __( 'The template post ID to apply.', 'emcp-tools' ),
 						),
-						'parent_id'   => array(
+						'mode'          => array(
 							'type'        => 'string',
-							'description' => __( 'Parent container ID. Empty for top-level.', 'emcp-tools' ),
+							'enum'        => array( 'replace', 'append' ),
+							'description' => __( 'replace (default): the template replaces the page content — idempotent, retries never duplicate. append: insert at position, keeping existing content. Forced to append when parent_id is set.', 'emcp-tools' ),
 						),
-						'position'    => array(
+						'parent_id'     => array(
+							'type'        => 'string',
+							'description' => __( 'Parent container ID. Empty for top-level. When set, elements are inserted into the parent (append semantics).', 'emcp-tools' ),
+						),
+						'position'      => array(
 							'type'        => 'integer',
-							'description' => __( 'Insert position. -1 = append.', 'emcp-tools' ),
+							'description' => __( 'Insert position for mode "append". -1 = append at the end.', 'emcp-tools' ),
+						),
+						'page_template' => array(
+							'type'        => 'string',
+							'description' => __( 'Optional _wp_page_template for the target (e.g. elementor_header_footer, elementor_canvas). Defaults to the template post\'s own page template when it has one.', 'emcp-tools' ),
 						),
 					),
 					'required'   => array( 'post_id', 'template_id' ),
@@ -271,12 +280,14 @@ class EMCP_Tools_Template_Abilities {
 					'properties' => array(
 						'success'        => array( 'type' => 'boolean' ),
 						'elements_added' => array( 'type' => 'integer' ),
+						'mode'           => array( 'type' => 'string' ),
 					),
 				),
 				'meta'                => array(
 					'annotations'  => array(
+						// replace (default) discards the page's previous content.
 						'readonly'    => false,
-						'destructive' => false,
+						'destructive' => true,
 						'idempotent'  => false,
 					),
 					'show_in_rest' => true,
@@ -298,6 +309,16 @@ class EMCP_Tools_Template_Abilities {
 		$template_id = absint( $input['template_id'] ?? 0 );
 		$parent_id   = sanitize_text_field( $input['parent_id'] ?? '' );
 		$position    = intval( $input['position'] ?? -1 );
+		$mode        = sanitize_text_field( $input['mode'] ?? 'replace' );
+
+		if ( ! in_array( $mode, array( 'replace', 'append' ), true ) ) {
+			$mode = 'replace';
+		}
+
+		// Inserting into a specific parent only makes sense keeping the page.
+		if ( ! empty( $parent_id ) ) {
+			$mode = 'append';
+		}
 
 		if ( ! $post_id || ! $template_id ) {
 			return new \WP_Error( 'missing_params', __( 'post_id and template_id are required.', 'emcp-tools' ) );
@@ -343,13 +364,18 @@ class EMCP_Tools_Template_Abilities {
 					);
 				}
 			}
-		} else {
-			// Top-level insertion.
+		} elseif ( 'append' === $mode ) {
+			// Top-level insertion keeping the existing content (legacy behavior).
 			if ( $position < 0 || $position >= count( $page_data ) ) {
 				$page_data = array_merge( $page_data, $template_data );
 			} else {
 				array_splice( $page_data, $position, 0, $template_data );
 			}
+		} else {
+			// replace (default): the template BECOMES the page. Idempotent — a
+			// client/proxy retry can never duplicate the sections (observed live:
+			// the old always-append left every section applied twice).
+			$page_data = $template_data;
 		}
 
 		$result = $this->data->save_page_data( $post_id, $page_data );
@@ -358,9 +384,21 @@ class EMCP_Tools_Template_Abilities {
 			return $result;
 		}
 
+		// Page template: explicit input wins; otherwise inherit the template
+		// post's own _wp_page_template (an "Elementor Full Width" template
+		// should render full width on the target too). Never clears a value.
+		$page_template = sanitize_text_field( $input['page_template'] ?? '' );
+		if ( '' === $page_template ) {
+			$page_template = (string) get_post_meta( $template_id, '_wp_page_template', true );
+		}
+		if ( '' !== $page_template && 'default' !== $page_template ) {
+			update_post_meta( $post_id, '_wp_page_template', $page_template );
+		}
+
 		return array(
 			'success'        => true,
 			'elements_added' => $count,
+			'mode'           => $mode,
 		);
 	}
 
