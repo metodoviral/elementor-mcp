@@ -251,6 +251,13 @@ class EMCP_Tools_Bootstrap {
 					);
 				}
 			);
+			self::register_paused_page(
+				sprintf(
+					/* translators: %s: current PHP version */
+					__( 'PHP is too old: EMCP Tools requires PHP <strong>8.1+</strong> and this server runs PHP <strong>%s</strong>. Upgrade PHP in your hosting panel.', 'emcp-tools' ),
+					esc_html( PHP_VERSION )
+				)
+			);
 			return false;
 		}
 
@@ -284,10 +291,53 @@ class EMCP_Tools_Bootstrap {
 					);
 				}
 			);
+			self::register_paused_page(
+				sprintf(
+					/* translators: %s: comma-separated list of missing dependencies */
+					__( 'Missing requirements: <strong>%s</strong>. On WordPress older than 6.9 the Abilities API does not exist in core, so the plugin cannot register its tools &mdash; update WordPress to 6.9 or later.', 'emcp-tools' ),
+					esc_html( implode( ', ', $missing ) )
+				)
+			);
 
 			return false;
 		}
 
+		// Elementor is OPTIONAL. When absent, the plugin still loads and every
+		// beyond-Elementor tool works; only the Elementor tool family + the
+		// Elementor admin areas are unavailable. Surface a non-blocking warning.
+		return self::warn_when_elementor_absent();
+	}
+
+	/**
+	 * Registers the paused-state diagnostics page under the `emcp-tools` slug.
+	 *
+	 * On a dependency failure the real admin class never loads, so without this
+	 * `admin.php?page=emcp-tools` answers with WordPress's generic "Sorry, you
+	 * are not allowed to access this page." — which reads as a permissions
+	 * problem and leaves nothing in the logs. The diagnostics page states the
+	 * actual reason instead.
+	 *
+	 * @since 3.0.1
+	 *
+	 * @param string $reason_html Translated reason line (limited HTML).
+	 */
+	private static function register_paused_page( string $reason_html ): void {
+		if ( ! is_admin() ) {
+			return;
+		}
+		require_once EMCP_TOOLS_DIR . 'includes/class-diagnostics-page.php';
+		EMCP_Tools_Diagnostics_Page::register( $reason_html );
+	}
+
+	/**
+	 * Non-blocking admin warning when Elementor is inactive (always returns
+	 * true — Elementor is optional since 3.0.0).
+	 *
+	 * @since 3.0.1 (extracted from check_dependencies)
+	 *
+	 * @return bool Always true.
+	 */
+	private static function warn_when_elementor_absent(): bool {
 		// Elementor is OPTIONAL. When absent, the plugin still loads and every
 		// beyond-Elementor tool works; only the Elementor tool family + the
 		// Elementor admin areas are unavailable. Surface a non-blocking warning.

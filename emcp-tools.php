@@ -61,6 +61,15 @@ if ( EMCP_Tools_Migration::is_legacy_plugin_active() ) {
 			echo '</p></div>';
 		}
 	);
+	// Keep the `emcp-tools` admin slug alive with a diagnostics page while
+	// paused — otherwise admin.php?page=emcp-tools dies with the misleading
+	// "Sorry, you are not allowed to access this page." and nothing in the logs.
+	if ( is_admin() ) {
+		require_once __DIR__ . '/includes/class-diagnostics-page.php';
+		EMCP_Tools_Diagnostics_Page::register(
+			__( 'The previous &#8220;MCP Tools for Elementor&#8221; plugin (folder <code>elementor-mcp</code>) is still active. EMCP Tools has replaced it &mdash; deactivate and delete the old plugin to finish the upgrade. Your settings and license carry over automatically.', 'emcp-tools' )
+		);
+	}
 	// Bail before booting anything else (no constants, no Freemius, no abilities).
 	return;
 }
