@@ -15,7 +15,11 @@ MCP Tools for Elementor Plugin — a WordPress plugin that extends the official 
 
 When editing premium-prompts behavior, the plugin code (`includes/admin/class-pro-prompts.php`) and the website's API endpoint (`website/src/pages/api/emcp/prompts.json.ts` per the PLAN) must stay in sync via the contract in `docs/PREMIUM_PROMPTS_API.md`.
 
-**Current status: v3.0.0 — All phases implemented (P0/P1/P2) plus Elementor 4.0 atomic elements, top-level admin menu, the catalog-backed widget consolidation, the namespace rename, and the seven beyond-Elementor domains (8 WordPress Content tools + 2 WordPress Settings tools + 13 WordPress Plugins & Themes tools + 3 WordPress Media Library tools + 4 WordPress Users tools + 6 Filesystem tools + 6 Database tools), all shipping together as the single 3.0.0 release.** Foundation layer, query tools, page CRUD, layout, the 5 catalog-backed widget tools, template, global, composite tools, stock images, SVG icons, custom code tools, 13 atomic element tools for Elementor 4.0+, 8 general-WordPress content tools, 2 WordPress settings tools, 13 plugins & themes tools, 3 media library tools, 4 WordPress users tools, 6 filesystem tools, 6 database tools, the Security & Malware Scanner (`scan-security`, the security counterpart to the Performance Analyzer), and a curated essentials filter (Low-tools mode, now largely obsolete after the consolidation).
+**Current status of THIS repo: v3.0.2** — everything the 3.0.0 paragraph above describes, plus the point releases: **3.0.1** (`create-post`/`update-post` accept `_wp_page_template` — the protected-meta guard allows it by default; `emcp_tools_content_allowed_protected_meta` filter extends the allowlist), **3.0.2** (`apply-template` idempotent `replace` mode, builder meta guaranteed on every save, `page_template` inherited), and the **paused-state diagnostics page** (`includes/class-diagnostics-page.php`: when the plugin is active but cannot boot — legacy `elementor-mcp` plugin still active, PHP < 8.1, no Abilities API — the `emcp-tools` admin slug renders a screen saying exactly why, instead of WordPress's generic "not allowed" error).
+
+> ⚠️ **This repo is BEHIND the published product.** emcptools.com ships **v3.13.0 with 267 tools (209 free; 131 disabled-by-default)**. Added upstream after 3.0.x and **NOT present in this codebase**: Gutenberg block tools (10), EMCP Themer — builder-agnostic theme builder (9), plugin integrations (ACF, WooCommerce, 8 form plugins, 7 SEO plugins, Elementor Addons — two-dispatcher read/write pattern), the **Modules framework** (Image Optimization + `resize-media`, SVG Uploads, Themer, Prompts, Brand Kits, EMCP Cloud, Templates, AI Chat, Agent Skills, Project Memory), **Compact tool mode** (3 dispatcher meta-tools for capped clients), **Project Memory** with server-side guardrail enforcement (`blocked_by_memory`), runtime **Agent Skills** (`list-skills`/`get-skill` + discovery-context catalog), **EMCP Cloud & Marketplace** (7 tools + paid settings-sync), Backup/Sync/Migrate, Redirect Manager, Change History & Rollback, Content Search, Content Mirror, a WP-CLI tool, and the Tools screen's six platform tabs incl. "EMCP Modules" (v3.13.0). Do not document those as present here, and do not assume a live site's behavior matches this source. Live reference: https://emcptools.com/docs/tools/overview/
+
+**v3.0.0 scope (all in this repo):** Foundation layer, query tools, page CRUD, layout, the 5 catalog-backed widget tools, template, global, composite tools, stock images, SVG icons, custom code tools, 13 atomic element tools for Elementor 4.0+, 8 general-WordPress content tools, 2 WordPress settings tools, 13 plugins & themes tools, 3 media library tools, 4 WordPress users tools, 6 filesystem tools, 6 database tools, the Security & Malware Scanner (`scan-security`, the security counterpart to the Performance Analyzer), and a curated essentials filter (Low-tools mode, now largely obsolete after the consolidation).
 
 **Tool counts by configuration (v3.0.0 — REGISTERED counts, live-verified via `WP_Abilities_Registry` on Elementor 4.1.4 + Pro 4.1.2, 2026-06-27; each total = `emcp-tools/*` + the 3 surfaced `core/*` abilities):**
 - Free Elementor only: **107** (104 emcp + 3 core) — **83** active by default
@@ -57,7 +61,7 @@ The plugin registers a dedicated MCP server `emcp-tools-server` at `/wp-json/mcp
 
 ```
 emcp-tools/
-├── elementor-mcp.php                          # Bootstrap: plugin header, constants, dependency checks, require_once, singleton init
+├── emcp-tools.php                             # Bootstrap: plugin header, constants, dependency checks, require_once, singleton init (renamed from elementor-mcp.php in 3.0.0)
 ├── includes/
 │   ├── class-plugin.php                       # Singleton orchestrator — hooks into wp_abilities_api_categories_init, wp_abilities_api_init, mcp_adapter_init
 │   ├── class-elementor-data.php               # Data access layer wrapping Elementor documents, widgets, element tree
@@ -80,9 +84,11 @@ emcp-tools/
 │   ├── admin/
 │   │   ├── class-admin.php                    # Admin top-level menu (EMCP Tools) with 4 native submenu pages (Tools, Connection, Prompts, Changelog), stats bar, header, Low-tools mode + Pro-disabled-by-default defaults
 │   │   └── views/
-│   │       ├── page-tools.php                 # Tools tab: category-grouped tool toggles with bulk actions
-│   │       ├── page-connection.php            # Connection tab: status cards, credential form, MCP client configs
-│   │       └── page-prompts.php               # Prompts tab: sample prompt cards with one-click copy, CTA banner
+│   │       ├── page-tools.php                 # Tools tab: category-grouped tool toggles with bulk actions (Elementor/WordPress sub-tabs)
+│   │       ├── page-connection.php            # Connection tab: client-first flow, one-click Claude Desktop .mcpb bundle, configs
+│   │       ├── page-context.php               # Context tab: site-wide Markdown guidance delivered as MCP server `instructions`
+│   │       ├── page-prompts.php               # Prompts tab: sample prompt cards with one-click copy, CTA banner
+│   │       ├── page-widgets.php / page-templates.php / page-brand-kits.php / page-skills.php / page-changelog.php
 │   ├── schemas/
 │   │   ├── class-schema-generator.php         # Generates JSON Schema from Elementor widget controls
 │   │   └── class-control-mapper.php           # Maps individual Elementor control types → JSON Schema fragments
@@ -131,8 +137,8 @@ The MCP Adapter converts ability names like `emcp-tools/list-widgets` to tool na
 - **Schema-driven validation**: Widget settings validated against auto-generated JSON schemas before saving
 - **Catalog-backed widgets (v3.0.0)**: instead of 62 per-widget tools, a curated catalog (`includes/widgets/`) holds each widget's tier/category/curated params as DATA. The flow is discover → inspect → act: `list-widgets` (compact index, `tier`/`category`/`search` filters) → `get-widget-schema` (curated `params`, `types[]` batch, `full:true` for raw control schema) → `add-free-widget` / `add-pro-widget` (catalog defaults merged automatically) → `update-widget`. Per-turn widget tool-list cost drops ~10×; no capability is lost (any valid Elementor control passes through).
 - **Pro-aware**: Pro widget tools only register when Elementor Pro is active; core tools work with free Elementor
-- **`elementor_mcp_ability_names` filter** lives in `Elementor_MCP_Plugin::filter_disabled_tools()` (always loaded — NOT in the admin class, which only loads on `is_admin()`). It reads two options: `elementor_mcp_disabled_tools` (user toggles) and `elementor_mcp_low_tool_mode` (essentials-only). When low-tools mode is on, every name outside `Elementor_MCP_Plugin::get_essential_tool_slugs()` is excluded — this is the runtime path that keeps the count under client tool caps.
-- **Pro widgets disabled-by-default**: on first admin page load (tracked via `elementor_mcp_defaults_applied` marker option), every Pro-badged slug from `get_all_tools()` is merged into `elementor_mcp_disabled_tools`. Users can re-enable individual Pro widgets from the Tools admin screen.
+- **`emcp_tools_ability_names` filter** lives in `EMCP_Tools_Plugin::filter_disabled_tools()` (always loaded — NOT in the admin class, which only loads on `is_admin()`). It reads two options: `emcp_tools_disabled_tools` (user toggles; `EMCP_Tools_Admin::OPTION_DISABLED_TOOLS`) and `emcp_tools_low_tool_mode` (essentials-only). When low-tools mode is on, every name outside the curated essentials list is excluded — this is the runtime path that keeps the count under client tool caps.
+- **Pro widgets disabled-by-default**: on first admin page load (tracked via the `emcp_tools_defaults_applied` marker option — versioned seeding: '1' Pro widgets, '2' SEO/A11y, later versions add new disabled-by-default batches), every Pro-badged slug from `get_all_tools()` is merged into `emcp_tools_disabled_tools`. Users can re-enable individual Pro widgets from the Tools admin screen.
 
 ### Permission Model
 
@@ -382,7 +388,7 @@ Free but capability-gated and powerful, so all six are **disabled-by-default** (
 
 ### SEO & Accessibility Toolkit — Pro (7 tools, off by default)
 
-Pro-only, registered only when `emcp_pro_fs()->can_use_premium_code()` (self-guarded like the brand-kit tools). All seven are **disabled-by-default** (the `seo_a11y` category in `get_all_tools()` carries the `pro` badge; the v2 defaults marker in `maybe_apply_default_disabled_tools()` seeds them into `elementor_mcp_disabled_tools` on upgrade — `Elementor_MCP_Admin::seo_a11y_tool_slugs()` is the canonical list). Users re-enable individual tools on the Tools tab. No external API — pure PHP over the Elementor data layer + SEO-plugin meta. The five audits/generators are **read-only**; the two fixers **mutate only when `apply: true`** (dry-run preview by default) and are reversible via Elementor revisions. Shared helpers: `Elementor_MCP_Content_Extractor` (normalized page view), `Elementor_MCP_Color_Contrast` (WCAG math), `Elementor_MCP_Seo_Meta` (Yoast/Rank Math/core).
+Pro-only, registered only when `emcp_pro_fs()->can_use_premium_code()` (self-guarded like the brand-kit tools). All seven are **disabled-by-default** (the `seo_a11y` category in `get_all_tools()` carries the `pro` badge; the v2 defaults marker in `maybe_apply_default_disabled_tools()` seeds them into `emcp_tools_disabled_tools` on upgrade — `Elementor_MCP_Admin::seo_a11y_tool_slugs()` is the canonical list). Users re-enable individual tools on the Tools tab. No external API — pure PHP over the Elementor data layer + SEO-plugin meta. The five audits/generators are **read-only**; the two fixers **mutate only when `apply: true`** (dry-run preview by default) and are reversible via Elementor revisions. Shared helpers: `Elementor_MCP_Content_Extractor` (normalized page view), `Elementor_MCP_Color_Contrast` (WCAG math), `Elementor_MCP_Seo_Meta` (Yoast/Rank Math/core).
 
 | Ability Name | Purpose |
 |---|---|
@@ -540,11 +546,59 @@ npx @modelcontextprotocol/inspector wp mcp-adapter serve --server=emcp-tools-ser
 
 See `mcp-config-examples.json` for copy-paste configs for all supported clients.
 
+## Configuring EMCP itself remotely (can MCP/API toggle plugin internals?)
+
+Short answer for this codebase (v3.0.2): **there is no MCP tool that manages EMCP's own
+configuration** — enabling/disabling tools, low-tools mode, or (upstream) modules is an
+admin-screen concern, deliberately outside the MCP surface. The facts:
+
+- **`update-settings` cannot do it.** Its typed allowlist covers only core WordPress
+  screens (General/Reading/Writing/Discussion/Media/Permalinks). No arbitrary option
+  access; EMCP's own options are not in the map (`class-settings-abilities.php`).
+- **The database write tools could — but are gated shut by design.** The DB guard only
+  protects `wp_users`/`wp_usermeta` (`emcp_tools_db_protected_tables` filter), so
+  `update-rows` on `wp_options` *would* reach `emcp_tools_disabled_tools`. But the DB
+  write tools themselves ship disabled-by-default + `manage_options`, so an agent cannot
+  use MCP to widen its own surface (chicken-and-egg, intentional). Do not "fix" this by
+  protecting `wp_options` wholesale (breaks legitimate option edits) nor by exposing a
+  self-config tool without a human gate.
+- **`emcp_tools_ability_names` filter** — code-level extension point (another plugin /
+  functions.php), not remote.
+- **Upstream v3.13** additionally offers **EMCP Cloud settings-sync** (paid plan): push a
+  curated allowlist of the plugin's own settings (tool toggles, active modules, Compact
+  tool mode) between sites connected to the same EMCP Cloud account. Account-scoped, not
+  a general API.
+
+**The supported remote path is WP-CLI over the documented options** (stable contract):
+
+```bash
+wp option get   emcp_tools_disabled_tools --format=json   # array of disabled slugs
+wp option update emcp_tools_low_tool_mode 0               # essentials-only filter off
+# Enable ONE tool = read-modify-write the array (never blind-overwrite someone's toggles):
+wp eval '$d=(array)get_option("emcp_tools_disabled_tools",[]);
+  $d=array_values(array_diff($d,["emcp-tools/insert-row"]));
+  update_option("emcp_tools_disabled_tools",$d);'
+```
+
+Related options: `emcp_tools_defaults_applied` (versioned defaults-seeding marker — do
+NOT delete it, or the next admin load re-disables the default-off batches). The MV fleet
+already uses exactly this path: `mv-system`'s `prepare_ai_stack` runs
+`wp option update emcp_tools_disabled_tools '[]'` + `emcp_tools_low_tool_mode 0` over SSH
+(deliberate full-surface reset for platform-managed sites — on customer-owned sites
+prefer the incremental read-modify-write above).
+
+Note this toggles **EMCP's own tool surface**. Enabling *other* plugins or Elementor
+features is a different axis and IS reachable via MCP: `activate-plugin` /
+`install-plugin` / `switch-theme` (domain 3, writes disabled-by-default) manage third-party
+plugins; Elementor experiments/features live in Elementor's own options (WP-CLI:
+`wp option patch update elementor_experiment-<name> …` or `update-settings`-style curated
+access does NOT cover them — use WP-CLI).
+
 ## WordPress Plugin Conventions
 
 This project follows the patterns defined in `.claude/skills/wp-plugin-dev/`:
 
-- **Bootstrap file is minimal** — `elementor-mcp.php` contains only plugin header, constants, dependency checks, `require_once` statements, and singleton init. No feature logic.
+- **Bootstrap file is minimal** — `emcp-tools.php` contains only plugin header, constants, dependency checks, `require_once` statements, and singleton init. No feature logic.
 - **WordPress naming**: `snake_case` for functions/variables, `Upper_Snake_Case` for classes, `UPPER_SNAKE` for constants
 - **Prefix everything**: All functions, classes, hooks, options use the plugin prefix
 - **All strings translatable** using `__()`, `_e()`, `esc_html__()`, etc.
